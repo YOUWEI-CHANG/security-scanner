@@ -13,7 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import dast, deps, sast, system_check
+from . import dast, deps, sast, system_check, web
 from .models import Severity, sort_findings
 from .report import SEVERITY_ZH, write_reports
 
@@ -60,11 +60,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--installed", action="store_true", help="同時檢查已安裝 Python 套件")
     p.add_argument("--cache", default=".osv-cache.json", help="OSV 查詢快取路徑")
     _add_report_args(p)
+
+    p = sub.add_parser("web", help="啟動本機 Web 介面（預設 http://127.0.0.1:8765）")
+    p.add_argument("--host", default="127.0.0.1", help="綁定位址（預設僅本機）")
+    p.add_argument("--port", type=int, default=8765, help="連接埠（預設 8765）")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "web":
+        web.serve(host=args.host, port=args.port)
+        return 0
     findings = []
     try:
         if args.command == "sast":

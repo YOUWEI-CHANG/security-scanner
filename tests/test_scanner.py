@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from security_scanner import dast, deps, report, sast, system_check  # noqa: E402
+from security_scanner import dast, deps, report, sast, system_check, web  # noqa: E402
 from security_scanner.models import Severity  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -107,6 +107,29 @@ class TestReport(unittest.TestCase):
         html_text = report.to_html(findings)
         self.assertIn("安全掃描報告", html_text)
         self.assertNotIn("super-secret-123", html_text)
+
+
+class TestWeb(unittest.TestCase):
+    def test_run_scan_sast(self):
+        findings = web.run_scan("sast", str(EXAMPLES / "vulnerable"))
+        self.assertTrue(findings)
+        self.assertIn("severity_zh", findings[0])
+        json.dumps(findings, ensure_ascii=False)
+
+    def test_run_scan_dast_requires_authorization(self):
+        with self.assertRaises(dast.AuthorizationError):
+            web.run_scan("dast", "https://example.com", authorized=False)
+
+    def test_run_scan_bad_input(self):
+        with self.assertRaises(ValueError):
+            web.run_scan("sast", "/nonexistent/path/xyz")
+        with self.assertRaises(ValueError):
+            web.run_scan("unknown-type", "examples")
+
+    def test_page_has_no_innerhtml_injection(self):
+        # 介面本身不得用 innerHTML 塞掃描結果（避免變成 XSS 溫床）
+        self.assertNotIn(".innerHTML", web.PAGE)
+        self.assertIn("textContent", web.PAGE)
 
 
 if __name__ == "__main__":

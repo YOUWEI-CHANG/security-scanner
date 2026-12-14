@@ -31,6 +31,15 @@ PYTHONPATH=src python3 -m security_scanner sast examples/vulnerable
 `examples/vulnerable` 是虛構的脆弱範例（僅供驗證掃描規則），
 `examples/clean` 是對照組的乾淨寫法，掃描結果應為 0 項。
 
+不想用指令列的話，啟動本機 Web 介面用瀏覽器操作：
+
+```bash
+security-scanner web        # http://127.0.0.1:8765
+```
+
+完整教學（四種掃描逐步示範、報告怎麼讀、常見問題）見
+[docs/USAGE.md](docs/USAGE.md)。
+
 ## 功能
 
 | 模組 | 內容 |
@@ -100,9 +109,11 @@ src/security_scanner/
 ├── deps.py          # 套件毒性：OSV CVE、typosquatting、安裝腳本、版本異常
 ├── system_check.py  # 電腦健檢（唯讀）：垃圾文件、程序、port、自動啟動
 ├── report.py        # SARIF 2.1.0 與 HTML 報告
-└── cli.py           # 命令列介面（sast / dast / deps / system / all）
+├── web.py           # 本機 Web 介面（預設只綁 127.0.0.1）
+└── cli.py           # 命令列介面（sast / dast / deps / system / all / web）
 tests/               # 單元測試（脆弱範例抓得到、乾淨程式碼不誤報）
 examples/            # 虛構的脆弱／乾淨範例程式碼
+docs/USAGE.md        # 使用教學
 ```
 
 每個模組都回傳統一的 `Finding` 清單（規則編號、嚴重程度、類別、說明、
