@@ -1,0 +1,5 @@
+# 掃整個專案根目錄（sast .）時排除故意放脆弱寫法的靶場範例，
+# 避免已知且刻意的範例淹沒真正的發現。
+# 直接指定該目錄來掃（sast examples/vulnerable）不受此檔影響，
+# 仍會抓到全部 12 項；想連它一起掃根目錄，用 --no-ignore。
+examples/vulnerable/

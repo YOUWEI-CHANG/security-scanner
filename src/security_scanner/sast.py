@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import fnmatch
 import re
 from pathlib import Path
 
@@ -171,13 +172,48 @@ def scan_secrets(source: str, path: str = "<memory>") -> list[Finding]:
     return findings
 
 
-def scan_path(root: str | Path) -> list[Finding]:
+def load_ignore_patterns(root: Path) -> list[str]:
+    """讀取掃描根目錄的 .scannerignore（每行一個相對路徑 glob，# 為註解）。
+
+    用途：排除故意放脆弱範例的靶場目錄、產生的程式碼等，
+    讓「掃整個專案根目錄」不會被已知且刻意的範例淹沒。
+    直接指定被忽略的目錄本身來掃（例如 sast examples/vulnerable）
+    不受影響，因為該目錄下沒有 .scannerignore、相對路徑也不吻合。
+    """
+    ignore_file = root / ".scannerignore"
+    if not ignore_file.is_file():
+        return []
+    patterns = []
+    for line in ignore_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            patterns.append(line.replace("\\", "/").rstrip("/"))
+    return patterns
+
+
+def _is_ignored(relative_posix: str, patterns: list[str]) -> bool:
+    for pattern in patterns:
+        if fnmatch.fnmatch(relative_posix, pattern):
+            return True
+        # 目錄寫法：examples/vulnerable 代表該目錄底下全部
+        if relative_posix == pattern or relative_posix.startswith(pattern + "/"):
+            return True
+        # 無斜線的樣式比對任一層的檔名／目錄名
+        if "/" not in pattern and any(fnmatch.fnmatch(part, pattern)
+                                      for part in relative_posix.split("/")):
+            return True
+    return False
+
+
+def scan_path(root: str | Path, use_ignore: bool = True) -> list[Finding]:
     root = Path(root)
+    patterns = load_ignore_patterns(root) if (use_ignore and root.is_dir()) else []
     files = [root] if root.is_file() else [
         p for p in sorted(root.rglob("*"))
         if p.is_file() and not (set(p.parts) & SKIP_DIRS)
         and p.suffix.lower() in (".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
         and p.stat().st_size <= MAX_FILE_BYTES
+        and not _is_ignored(p.relative_to(root).as_posix(), patterns)
     ]
     findings: list[Finding] = []
     for p in files:

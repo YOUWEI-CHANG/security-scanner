@@ -64,6 +64,10 @@ security-scanner sast ./my-project --html report.html --sarif report.sarif
 - `report.html`：瀏覽器打開就能看的分級報告。
 - `report.sarif`：SARIF 2.1.0 格式，可上傳到 GitHub Code Scanning。
 
+排除不想掃的目錄：在專案根目錄放 `.scannerignore`，每行一個相對路徑
+（例如 `examples/vulnerable/`），掃根目錄時會跳過；直接指定該目錄來掃
+不受影響。想暫時連被排除的一起掃，加 `--no-ignore`。
+
 在 CI 裡擋下高風險程式碼（有「高」以上就以 exit code 1 結束）：
 
 ```bash

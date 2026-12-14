@@ -39,12 +39,24 @@ class TestSast(unittest.TestCase):
         self.assertEqual(serious, [], f"乾淨範例不應誤報：{serious}")
 
     def test_secret_formats(self):
-        src = 'key = "AKIAIOSFODNN7EXAMPLE1"\n'  # 虛構格式範例（非真實密鑰）
-        # 上行含 EXAMPLE 會被 placeholder 規則跳過；改用無 placeholder 的虛構值
-        src = 'aws_key_id = "AKIAZZZZZZZZZZZZZZZZ"\n-----BEGIN PRIVATE KEY-----\n'
+        # 虛構格式範例（非真實密鑰）；用拼接組字串，避免掃描器掃到測試檔本身時誤報
+        src = 'aws_key_id = "AKIA' + "Z" * 16 + '"\n-----BEGIN ' + "PRIVATE KEY-----\n"
         ids = rule_ids(sast.scan_secrets(src, "x.py"))
         self.assertIn("SECRET-AWS-KEY", ids)
         self.assertIn("SECRET-PRIVATE-KEY", ids)
+
+    def test_scannerignore_excludes_fixture_dir(self):
+        # 掃根目錄時 .scannerignore 排除靶場；直接掃靶場或 --no-ignore 仍要抓得到
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixture = root / "examples" / "vulnerable"
+            fixture.mkdir(parents=True)
+            (fixture / "app.py").write_text("x = eval(input())\n", encoding="utf-8")
+            (root / "main.py").write_text("print('ok')\n", encoding="utf-8")
+            (root / ".scannerignore").write_text("examples/vulnerable/\n", encoding="utf-8")
+            self.assertEqual(sast.scan_path(root), [])
+            self.assertTrue(sast.scan_path(fixture))
+            self.assertTrue(sast.scan_path(root, use_ignore=False))
 
 
 class TestDast(unittest.TestCase):

@@ -30,6 +30,9 @@ PYTHONPATH=src python3 -m security_scanner sast examples/vulnerable
 
 `examples/vulnerable` 是虛構的脆弱範例（僅供驗證掃描規則），
 `examples/clean` 是對照組的乾淨寫法，掃描結果應為 0 項。
+掃整個專案根目錄（`sast .`）時，根目錄的 `.scannerignore` 會排除
+這個靶場範例，所以結果也是 0 項；直接指定 `examples/vulnerable`
+來掃不受影響，想連靶場一起掃根目錄可加 `--no-ignore`。
 
 不想用指令列的話，啟動本機 Web 介面用瀏覽器操作：
 

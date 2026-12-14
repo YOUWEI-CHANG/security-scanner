@@ -32,6 +32,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("sast", help="源碼掃描（Python AST、JS/TS 規則、密鑰掃描）")
     p.add_argument("path", help="要掃描的檔案或目錄")
+    p.add_argument("--no-ignore", action="store_true",
+                   help="忽略 .scannerignore，連被排除的目錄一起掃")
     _add_report_args(p)
 
     p = sub.add_parser("dast", help="網站弱掃（標頭／TLS／cookie；外部目標需授權確認）")
@@ -53,6 +55,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("all", help="四合一：sast + deps + system，--url 有給才加 dast")
     p.add_argument("path", help="專案目錄")
+    p.add_argument("--no-ignore", action="store_true",
+                   help="忽略 .scannerignore，連被排除的目錄一起掃")
     p.add_argument("--url", help="要弱掃的網址（僅限自己或已授權）")
     p.add_argument("--i-have-authorization", action="store_true",
                    help="確認你擁有該網站或已取得掃描授權")
@@ -75,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
     findings = []
     try:
         if args.command == "sast":
-            findings = sast.scan_path(args.path)
+            findings = sast.scan_path(args.path, use_ignore=not args.no_ignore)
         elif args.command == "dast":
             findings = dast.scan_url(args.url, authorized=args.i_have_authorization)
         elif args.command == "deps":
@@ -85,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "system":
             findings = system_check.scan_system(args.path)
         elif args.command == "all":
-            findings = sast.scan_path(args.path)
+            findings = sast.scan_path(args.path, use_ignore=not args.no_ignore)
             findings += deps.scan_deps(args.path, online=args.online,
                                        include_installed=args.installed,
                                        cache_path=Path(args.cache))
