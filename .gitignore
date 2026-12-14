@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.osv-cache.json
+report.html
+report.sarif
+*.egg-info/
+dist/
+build/

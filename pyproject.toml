@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "security-scanner"
+version = "0.1.0"
+description = "安全掃描系統：SAST＋密鑰掃描、網站弱掃、套件毒性判斷、電腦健檢（唯讀）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.scripts]
+security-scanner = "security_scanner.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

