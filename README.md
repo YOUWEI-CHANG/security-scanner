@@ -1,7 +1,35 @@
 # 安全掃描系統（security-scanner）
 
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
+![License](https://img.shields.io/badge/License-MIT-green)
+![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+
 四合一、唯讀優先的安全檢查工具，純 Python 標準函式庫、零外部依賴。
 所有判斷都附依據與修復建議；查不到的項目明確標示「尚未查證」，不假裝安全。
+
+## 快速開始
+
+```bash
+git clone https://github.com/YOUWEI-CHANG/security-scanner.git
+cd security-scanner
+PYTHONPATH=src python3 -m security_scanner sast examples/vulnerable
+```
+
+輸出範例（節錄）：
+
+```text
+[嚴重] PY-SQLI 疑似 SQL injection examples/vulnerable/app.py:14
+    SQL 字串由變數拼裝後送進 execute，攻擊者可注入 SQL。
+    修復建議：改用參數化查詢（? 或 %s 佔位符 + 參數 tuple），不要拼字串。
+[高] PY-PICKLE pickle 反序列化 examples/vulnerable/app.py:24
+    pickle.load/loads 反序列化不可信資料可導致遠端程式碼執行。
+    修復建議：改用 JSON 等純資料格式；必須用 pickle 時先驗證 HMAC 簽章。
+
+共 12 項發現。
+```
+
+`examples/vulnerable` 是虛構的脆弱範例（僅供驗證掃描規則），
+`examples/clean` 是對照組的乾淨寫法，掃描結果應為 0 項。
 
 ## 功能
 
@@ -103,17 +131,16 @@ python3 -m unittest discover -s tests -v
   自動啟動只查使用者層級目錄，不含系統服務。
 - 本工具是輔助檢查，不能取代專業滲透測試與程式碼審查。
 
-## 推上 GitHub（由你自己執行）
-
-本專案已 `git init` 並完成首次 commit，未設定 remote、未 push。
-你建好自己的 repo 後執行：
+## 開發
 
 ```bash
-cd security-scanner
-git remote add origin https://github.com/<你的帳號>/<repo 名稱>.git
-git branch -M main
-git push -u origin main
+python3 -m unittest discover -s tests -v   # 跑測試
+pip install .                              # 安裝成 security-scanner 指令
 ```
+
+每個掃描模組都回傳統一的 `Finding` 清單，新增規則只需在對應模組
+加一條檢查，並在 `tests/` 補上脆弱／乾淨範例的驗證。
+歡迎開 issue 回報誤報、漏報或想新增的規則。
 
 ## 授權
 
