@@ -45,8 +45,10 @@ security-scanner web        # http://127.0.0.1:8765
 
 Windows 使用者也可以到
 [Releases](https://github.com/YOUWEI-CHANG/security-scanner/releases)
-下載打包好的 `security-scanner.exe`，免裝 Python 直接執行
-（未簽章，Windows SmartScreen 可能跳警告，確認來源是本 repo 後選「仍要執行」）。
+下載打包好的 `security-scanner.exe`，免裝 Python 直接執行：
+直接雙擊 exe 會開啟 Web 介面並自動打開瀏覽器；指令列用法同上，
+把 `security-scanner` 換成 `.\security-scanner.exe`。
+（未簽章，Windows SmartScreen 可能跳警告，確認來源是本 repo 後選「仍要執行」。）
 
 完整教學（四種掃描逐步示範、報告怎麼讀、常見問題）見
 [docs/USAGE.md](docs/USAGE.md)。

@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from security_scanner import dast, deps, report, sast, system_check, web  # noqa: E402
+from security_scanner import cli, dast, deps, report, sast, system_check, web  # noqa: E402
 from security_scanner.models import Severity  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -119,6 +119,14 @@ class TestReport(unittest.TestCase):
         html_text = report.to_html(findings)
         self.assertIn("安全掃描報告", html_text)
         self.assertNotIn("super-secret-123", html_text)
+
+
+class TestCli(unittest.TestCase):
+    def test_no_args_defaults_to_web(self):
+        # 雙擊 exe（無參數）應開 Web 介面而不是閃退
+        self.assertEqual(cli.resolve_argv([]), ["web"])
+        self.assertEqual(cli.resolve_argv(["sast", "."]), ["sast", "."])
+        self.assertEqual(cli.resolve_argv(["--help"]), ["--help"])
 
 
 class TestWeb(unittest.TestCase):

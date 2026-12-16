@@ -83,8 +83,15 @@ def _cli_progress(done: int, total: int, label: str) -> None:
         print(file=sys.stderr)
 
 
+def resolve_argv(argv: list[str] | None) -> list[str]:
+    """沒有給任何參數時預設開 Web 介面（雙擊 exe 不會閃退）。"""
+    if argv is None:
+        argv = sys.argv[1:]
+    return list(argv) if argv else ["web"]
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    args = build_parser().parse_args(resolve_argv(argv))
     if args.command == "web":
         web.serve(host=args.host, port=args.port)
         return 0
