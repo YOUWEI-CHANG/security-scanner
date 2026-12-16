@@ -71,6 +71,18 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _cli_progress(done: int, total: int, label: str) -> None:
+    """終端機進度條（寫到 stderr，不污染報告輸出；非 TTY 時不印）。"""
+    if not sys.stderr.isatty():
+        return
+    pct = int(done / total * 100) if total else 100
+    filled = pct // 5
+    bar = "#" * filled + "-" * (20 - filled)
+    print(f"\r[{bar}] {pct:3d}% {label[:40]:<40}", end="", file=sys.stderr, flush=True)
+    if total and done >= total:
+        print(file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "web":
@@ -79,23 +91,23 @@ def main(argv: list[str] | None = None) -> int:
     findings = []
     try:
         if args.command == "sast":
-            findings = sast.scan_path(args.path, use_ignore=not args.no_ignore)
+            findings = sast.scan_path(args.path, use_ignore=not args.no_ignore, progress=_cli_progress)
         elif args.command == "dast":
-            findings = dast.scan_url(args.url, authorized=args.i_have_authorization)
+            findings = dast.scan_url(args.url, authorized=args.i_have_authorization, progress=_cli_progress)
         elif args.command == "deps":
             findings = deps.scan_deps(args.path, online=args.online,
                                       include_installed=args.installed,
-                                      cache_path=Path(args.cache))
+                                      cache_path=Path(args.cache), progress=_cli_progress)
         elif args.command == "system":
-            findings = system_check.scan_system(args.path)
+            findings = system_check.scan_system(args.path, progress=_cli_progress)
         elif args.command == "all":
-            findings = sast.scan_path(args.path, use_ignore=not args.no_ignore)
+            findings = sast.scan_path(args.path, use_ignore=not args.no_ignore, progress=_cli_progress)
             findings += deps.scan_deps(args.path, online=args.online,
                                        include_installed=args.installed,
-                                       cache_path=Path(args.cache))
-            findings += system_check.scan_system(args.path)
+                                       cache_path=Path(args.cache), progress=_cli_progress)
+            findings += system_check.scan_system(args.path, progress=_cli_progress)
             if args.url:
-                findings += dast.scan_url(args.url, authorized=args.i_have_authorization)
+                findings += dast.scan_url(args.url, authorized=args.i_have_authorization, progress=_cli_progress)
     except dast.AuthorizationError as e:
         print(str(e), file=sys.stderr)
         return 2

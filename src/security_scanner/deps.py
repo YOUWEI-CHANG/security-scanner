@@ -190,7 +190,9 @@ def osv_findings(packages: list[tuple[str, str, str]], online: bool,
 
 
 def scan_deps(root: str | Path, online: bool = False, include_installed: bool = False,
-              cache_path: Path | None = None) -> list[Finding]:
+              cache_path: Path | None = None, progress=None) -> list[Finding]:
+    if progress:
+        progress(0, 4, "解析依賴清單")
     root = Path(root)
     packages: list[tuple[str, str, str]] = []
     findings: list[Finding] = []
@@ -212,7 +214,15 @@ def scan_deps(root: str | Path, online: bool = False, include_installed: bool = 
                                 "指定含依賴清單的目錄，或加 --installed 檢查已安裝套件。",
                                 unverified=True))
         return findings
+    if progress:
+        progress(1, 4, "檢查仿冒名稱（typosquatting）")
     findings += typosquat_findings(packages)
+    if progress:
+        progress(2, 4, "檢查版本異常")
     findings += version_findings(packages)
+    if progress:
+        progress(3, 4, "比對已知 CVE（OSV）")
     findings += osv_findings(packages, online=online, cache_path=cache_path)
+    if progress:
+        progress(4, 4, "完成")
     return findings

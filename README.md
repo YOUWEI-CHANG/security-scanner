@@ -40,6 +40,14 @@ PYTHONPATH=src python3 -m security_scanner sast examples/vulnerable
 security-scanner web        # http://127.0.0.1:8765
 ```
 
+介面可按「選擇資料夾…」開啟系統原生選擇視窗，不用手打路徑；
+掃描時有進度條顯示百分比與目前處理的項目。指令列掃描也會在終端機顯示進度條。
+
+Windows 使用者也可以到
+[Releases](https://github.com/YOUWEI-CHANG/security-scanner/releases)
+下載打包好的 `security-scanner.exe`，免裝 Python 直接執行
+（未簽章，Windows SmartScreen 可能跳警告，確認來源是本 repo 後選「仍要執行」）。
+
 完整教學（四種掃描逐步示範、報告怎麼讀、常見問題）見
 [docs/USAGE.md](docs/USAGE.md)。
 

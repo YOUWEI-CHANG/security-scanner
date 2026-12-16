@@ -198,6 +198,16 @@ def autostart_findings() -> list[Finding]:
     return findings
 
 
-def scan_system(root: str | Path = "~") -> list[Finding]:
-    return (junk_findings(root) + process_findings()
-            + listening_port_findings() + autostart_findings())
+def scan_system(root: str | Path = "~", progress=None) -> list[Finding]:
+    steps = [("檢查垃圾文件", lambda: junk_findings(root)),
+             ("檢查執行中程序", process_findings),
+             ("檢查監聽 port", listening_port_findings),
+             ("檢查自動啟動項目", autostart_findings)]
+    findings: list[Finding] = []
+    for i, (label, step) in enumerate(steps):
+        if progress:
+            progress(i, len(steps), label)
+        findings += step()
+    if progress:
+        progress(len(steps), len(steps), "完成")
+    return findings

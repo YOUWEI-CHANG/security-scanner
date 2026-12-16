@@ -138,6 +138,28 @@ class TestWeb(unittest.TestCase):
         with self.assertRaises(ValueError):
             web.run_scan("unknown-type", "examples")
 
+    def test_progress_callback_and_job(self):
+        events = []
+        findings = web.run_scan("sast", str(EXAMPLES / "vulnerable"),
+                                progress=lambda d, t, label: events.append((d, t)))
+        self.assertTrue(findings)
+        self.assertTrue(events and events[-1][0] == events[-1][1] > 0)
+        job_id = web.start_scan_job("sast", str(EXAMPLES / "clean"))
+        for _ in range(100):
+            job = web.scan_job_status(job_id)
+            if job["status"] in ("done", "error"):
+                break
+            __import__("time").sleep(0.05)
+        self.assertEqual(job["status"], "done")
+        self.assertEqual(job["findings"], [])
+        self.assertEqual(job["done"], job["total"])
+
+    def test_page_has_folder_picker_and_progress_bar(self):
+        self.assertIn("選擇資料夾", web.PAGE)
+        self.assertIn("/api/pick-folder", web.PAGE)
+        self.assertIn("progress-fill", web.PAGE)
+        self.assertIn("/api/scan/status", web.PAGE)
+
     def test_page_has_no_innerhtml_injection(self):
         # 介面本身不得用 innerHTML 塞掃描結果（避免變成 XSS 溫床）
         self.assertNotIn(".innerHTML", web.PAGE)

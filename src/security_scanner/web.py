@@ -9,8 +9,11 @@
 from __future__ import annotations
 
 import json
+import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 from . import dast, deps, sast, system_check
 from .models import sort_findings
@@ -36,6 +39,11 @@ code{font-size:.85em;word-break:break-all}
 .sev-critical{color:#b91c1c;font-weight:700}.sev-high{color:#ea580c;font-weight:700}
 .sev-medium{color:#ca8a04;font-weight:700}.sev-low{color:#2563eb;font-weight:700}.sev-info{color:#6b7280;font-weight:700}
 #error{color:#b91c1c;font-weight:600}
+.row{display:flex;gap:.5rem}.row input{flex:1}.row button{margin-top:0;white-space:nowrap;background:#374151}
+#progress-wrap{margin-top:1rem}
+#progress-bar{height:14px;border-radius:7px;background:#8883;overflow:hidden}
+#progress-fill{height:100%;width:0;background:#2563eb;transition:width .25s}
+#progress-label{font-size:.9rem;opacity:.8;margin-top:.3rem}
 </style></head><body>
 <h1>安全掃描系統</h1>
 <p class="sub">SAST 源碼掃描・網站弱掃・套件毒性判斷・電腦健檢（唯讀）。結果只留在本機。</p>
@@ -48,12 +56,19 @@ code{font-size:.85em;word-break:break-all}
     <option value="system">電腦健檢（唯讀）</option>
   </select>
   <label for="target" id="target-label">專案路徑</label>
-  <input type="text" id="target" value="examples/vulnerable">
+  <div class="row">
+    <input type="text" id="target" value="examples/vulnerable">
+    <button id="pick" type="button">選擇資料夾…</button>
+  </div>
   <label class="check" id="auth-row" hidden>
     <input type="checkbox" id="authorized">我確認擁有這個網站或已取得掃描授權</label>
   <label class="check" id="online-row" hidden>
     <input type="checkbox" id="online">連 OSV 資料庫查已知 CVE（不勾則離線，標示尚未查證）</label>
   <button id="run">開始掃描</button>
+  <div id="progress-wrap" hidden>
+    <div id="progress-bar"><div id="progress-fill"></div></div>
+    <div id="progress-label"></div>
+  </div>
   <p id="error"></p>
 </div>
 <div id="result"></div>
@@ -61,23 +76,54 @@ code{font-size:.85em;word-break:break-all}
 const typeEl=document.getElementById('type'),targetEl=document.getElementById('target'),
 labelEl=document.getElementById('target-label'),authRow=document.getElementById('auth-row'),
 onlineRow=document.getElementById('online-row'),runBtn=document.getElementById('run'),
+pickBtn=document.getElementById('pick'),progressWrap=document.getElementById('progress-wrap'),
+progressFill=document.getElementById('progress-fill'),progressLabel=document.getElementById('progress-label'),
 errorEl=document.getElementById('error'),resultEl=document.getElementById('result');
 const hints={sast:['專案路徑','examples/vulnerable'],dast:['網站網址（僅限自己或已授權）','http://localhost:8000'],
 deps:['含 requirements.txt / package.json 的目錄','examples/vulnerable'],system:['健檢目錄','~']};
 function sync(){const h=hints[typeEl.value];labelEl.textContent=h[0];
   if(!targetEl.dataset.touched)targetEl.value=h[1];
-  authRow.hidden=typeEl.value!=='dast';onlineRow.hidden=typeEl.value!=='deps';}
+  authRow.hidden=typeEl.value!=='dast';onlineRow.hidden=typeEl.value!=='deps';
+  pickBtn.hidden=typeEl.value==='dast';}
 typeEl.addEventListener('change',sync);targetEl.addEventListener('input',()=>targetEl.dataset.touched='1');sync();
+pickBtn.addEventListener('click',async()=>{
+  errorEl.textContent='';pickBtn.disabled=true;pickBtn.textContent='開啟選擇視窗…';
+  try{
+    const resp=await fetch('/api/pick-folder',{method:'POST'});
+    const data=await resp.json();
+    if(!resp.ok){errorEl.textContent=data.error||'無法開啟資料夾選擇視窗，請直接貼上路徑。';return;}
+    if(data.path){targetEl.value=data.path;targetEl.dataset.touched='1';}
+  }catch(e){errorEl.textContent='無法開啟資料夾選擇視窗，請直接貼上路徑。';}
+  finally{pickBtn.disabled=false;pickBtn.textContent='選擇資料夾…';}
+});
 function cell(text,cls){const td=document.createElement('td');td.textContent=text;if(cls)td.className=cls;return td;}
+function setProgress(done,total,label){
+  const pct=total>0?Math.round(done/total*100):0;
+  progressWrap.hidden=false;progressFill.style.width=pct+'%';
+  progressLabel.textContent=pct+'%　'+(label||'')+(total>0?'（'+done+'/'+total+'）':'');
+}
+async function pollJob(jobId){
+  while(true){
+    const resp=await fetch('/api/scan/status?id='+encodeURIComponent(jobId));
+    const data=await resp.json();
+    if(!resp.ok)throw new Error(data.error||'查詢進度失敗');
+    setProgress(data.done,data.total,data.label);
+    if(data.status==='done')return data;
+    if(data.status==='error')throw new Error(data.error||'掃描失敗');
+    await new Promise(r=>setTimeout(r,300));
+  }
+}
 runBtn.addEventListener('click',async()=>{
   errorEl.textContent='';resultEl.replaceChildren();runBtn.disabled=true;runBtn.textContent='掃描中…';
+  setProgress(0,0,'準備中');
   try{
-    const resp=await fetch('/api/scan',{method:'POST',headers:{'Content-Type':'application/json'},
+    const resp=await fetch('/api/scan/start',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({type:typeEl.value,target:targetEl.value,
         authorized:document.getElementById('authorized').checked,
         online:document.getElementById('online').checked})});
-    const data=await resp.json();
-    if(!resp.ok){errorEl.textContent=data.error||'掃描失敗';return;}
+    const started=await resp.json();
+    if(!resp.ok){errorEl.textContent=started.error||'掃描失敗';return;}
+    const data=await pollJob(started.job_id);
     const summary=document.createElement('p');
     summary.textContent='共 '+data.findings.length+' 項發現。標示「尚未查證」者代表該項未完成檢查，不代表安全。';
     resultEl.appendChild(summary);
@@ -99,7 +145,7 @@ runBtn.addEventListener('click',async()=>{
       tr.appendChild(cell(f.rule_id));
       table.appendChild(tr);});
     resultEl.appendChild(table);
-  }catch(e){errorEl.textContent='連線失敗：'+e;}
+  }catch(e){errorEl.textContent=(e&&e.message)?e.message:('連線失敗：'+e);}
   finally{runBtn.disabled=false;runBtn.textContent='開始掃描';}
 });
 </script></body></html>
@@ -107,24 +153,25 @@ runBtn.addEventListener('click',async()=>{
 
 
 def run_scan(scan_type: str, target: str, authorized: bool = False,
-             online: bool = False) -> list[dict]:
+             online: bool = False, progress=None) -> list[dict]:
     """執行一種掃描並回傳 JSON 可序列化的發現清單。錯誤以 ValueError 拋出。"""
     target = (target or "").strip()
     if scan_type == "dast":
         if not target:
             raise ValueError("請輸入網站網址。")
-        findings = dast.scan_url(target, authorized=authorized)
+        findings = dast.scan_url(target, authorized=authorized, progress=progress)
     elif scan_type in ("sast", "deps", "system"):
         path = Path(target or "~").expanduser()
         if not path.exists():
             raise ValueError(f"路徑不存在：{path}")
         if scan_type == "sast":
-            findings = sast.scan_path(path)
+            findings = sast.scan_path(path, progress=progress)
         elif scan_type == "deps":
             findings = deps.scan_deps(path, online=online,
-                                      cache_path=Path(".osv-cache.json"))
+                                      cache_path=Path(".osv-cache.json"),
+                                      progress=progress)
         else:
-            findings = system_check.scan_system(path)
+            findings = system_check.scan_system(path, progress=progress)
     else:
         raise ValueError(f"未知的掃描類型：{scan_type}")
     result = []
@@ -133,6 +180,63 @@ def run_scan(scan_type: str, target: str, authorized: bool = False,
         d["severity_zh"] = SEVERITY_ZH[f.severity.value]
         result.append(d)
     return result
+
+
+_JOBS: dict[str, dict] = {}
+_JOBS_LOCK = threading.Lock()
+
+
+def start_scan_job(scan_type: str, target: str, authorized: bool = False,
+                   online: bool = False) -> str:
+    """在背景執行緒跑掃描並記錄進度，回傳 job_id 供前端輪詢進度條。"""
+    job_id = uuid.uuid4().hex
+    job = {"status": "running", "done": 0, "total": 0, "label": "準備中",
+           "findings": None, "error": ""}
+    with _JOBS_LOCK:
+        _JOBS[job_id] = job
+
+    def _progress(done, total, label):
+        with _JOBS_LOCK:
+            job.update(done=done, total=total, label=label)
+
+    def _run():
+        try:
+            findings = run_scan(scan_type, target, authorized=authorized,
+                                online=online, progress=_progress)
+            with _JOBS_LOCK:
+                job.update(status="done", findings=findings, label="完成")
+        except Exception as e:  # 含 AuthorizationError，訊息直接回給前端
+            with _JOBS_LOCK:
+                job.update(status="error", error=str(e))
+
+    threading.Thread(target=_run, daemon=True).start()
+    return job_id
+
+
+def scan_job_status(job_id: str) -> dict | None:
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        return dict(job) if job else None
+
+
+def pick_folder() -> str:
+    """開啟作業系統原生資料夾選擇視窗，回傳選到的路徑（取消回空字串）。
+
+    瀏覽器基於安全不給網頁完整路徑，所以由本機伺服器開原生對話框。
+    無圖形介面（tkinter 不可用）時拋 RuntimeError，前端改請使用者貼路徑。
+    """
+    try:
+        import tkinter
+        from tkinter import filedialog
+    except Exception as e:
+        raise RuntimeError("此環境無法開啟資料夾選擇視窗，請直接貼上路徑。") from e
+    root = tkinter.Tk()
+    try:
+        root.withdraw()
+        root.attributes("-topmost", True)
+        return filedialog.askdirectory(title="選擇要掃描的資料夾") or ""
+    finally:
+        root.destroy()
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -147,31 +251,51 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_json(self, status: int, data: dict) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self._send(status, body, "application/json; charset=utf-8")
+
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
+        parsed = urlparse(self.path)
+        if parsed.path in ("/", "/index.html"):
             self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+        elif parsed.path == "/api/scan/status":
+            job_id = (parse_qs(parsed.query).get("id") or [""])[0]
+            job = scan_job_status(job_id)
+            if job is None:
+                self._send_json(404, {"error": "找不到這個掃描工作。"})
+            else:
+                self._send_json(200, job)
         else:
             self._send(404, b"not found", "text/plain")
 
     def do_POST(self):
-        if self.path != "/api/scan":
+        if self.path == "/api/pick-folder":
+            try:
+                self._send_json(200, {"path": pick_folder()})
+            except RuntimeError as e:
+                self._send_json(501, {"error": str(e)})
+            return
+        if self.path not in ("/api/scan", "/api/scan/start"):
             self._send(404, b"not found", "text/plain")
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
             payload = json.loads(self.rfile.read(length) or b"{}")
-            findings = run_scan(str(payload.get("type", "")),
-                                str(payload.get("target", "")),
-                                authorized=bool(payload.get("authorized")),
-                                online=bool(payload.get("online")))
-            body = json.dumps({"findings": findings}, ensure_ascii=False).encode("utf-8")
-            self._send(200, body, "application/json; charset=utf-8")
+            kwargs = dict(authorized=bool(payload.get("authorized")),
+                          online=bool(payload.get("online")))
+            if self.path == "/api/scan/start":
+                job_id = start_scan_job(str(payload.get("type", "")),
+                                        str(payload.get("target", "")), **kwargs)
+                self._send_json(200, {"job_id": job_id})
+            else:  # 同步版保留給腳本呼叫
+                findings = run_scan(str(payload.get("type", "")),
+                                    str(payload.get("target", "")), **kwargs)
+                self._send_json(200, {"findings": findings})
         except dast.AuthorizationError as e:
-            body = json.dumps({"error": str(e)}, ensure_ascii=False).encode("utf-8")
-            self._send(403, body, "application/json; charset=utf-8")
+            self._send_json(403, {"error": str(e)})
         except (ValueError, json.JSONDecodeError) as e:
-            body = json.dumps({"error": str(e)}, ensure_ascii=False).encode("utf-8")
-            self._send(400, body, "application/json; charset=utf-8")
+            self._send_json(400, {"error": str(e)})
 
 
 def serve(host: str = "127.0.0.1", port: int = 8765) -> None:

@@ -122,9 +122,13 @@ def _tls_findings(url: str, timeout: float) -> list[Finding]:
     return findings
 
 
-def scan_url(url: str, authorized: bool = False, timeout: float = 10.0) -> list[Finding]:
+def scan_url(url: str, authorized: bool = False, timeout: float = 10.0, progress=None) -> list[Finding]:
     check_authorization(url, authorized)
+    if progress:
+        progress(0, 3, "檢查 TLS 憑證與協定")
     findings = _tls_findings(url, timeout)
+    if progress:
+        progress(1, 3, "讀取安全標頭")
     request = urllib.request.Request(url, headers={"User-Agent": "security-scanner/0.1 (authorized check)"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as resp:
@@ -136,6 +140,10 @@ def scan_url(url: str, authorized: bool = False, timeout: float = 10.0) -> list[
                                 f"GET {url} 失敗：{e}。標頭與 cookie 尚未查證。",
                                 "確認網址可達後重掃。", file=url, unverified=True))
         return findings
+    if progress:
+        progress(2, 3, "檢查 cookie 安全旗標")
     findings += _header_findings(url, headers)
     findings += _cookie_findings(url, headers)
+    if progress:
+        progress(3, 3, "完成")
     return findings

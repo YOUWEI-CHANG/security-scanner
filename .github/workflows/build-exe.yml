@@ -1,0 +1,40 @@
+name: build-exe
+
+# 手動觸發（Actions 分頁按 Run workflow）或推 v* 標籤時，
+# 在 Windows 上用 PyInstaller 打包單一 exe；
+# 推標籤時另外建立 GitHub Release 並附上 exe 供下載。
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyInstaller
+        run: pip install pyinstaller
+      - name: Build exe
+        run: >
+          pyinstaller --onefile --name security-scanner
+          --paths src packaging/launcher.py
+      - name: Smoke test exe
+        run: .\dist\security-scanner.exe sast examples\clean
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-scanner-windows-exe
+          path: dist/security-scanner.exe
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/security-scanner.exe
+          generate_release_notes: true

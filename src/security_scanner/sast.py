@@ -205,7 +205,8 @@ def _is_ignored(relative_posix: str, patterns: list[str]) -> bool:
     return False
 
 
-def scan_path(root: str | Path, use_ignore: bool = True) -> list[Finding]:
+def scan_path(root: str | Path, use_ignore: bool = True, progress=None) -> list[Finding]:
+    """progress(done, total, label) 可選回呼，供進度條使用。"""
     root = Path(root)
     patterns = load_ignore_patterns(root) if (use_ignore and root.is_dir()) else []
     files = [root] if root.is_file() else [
@@ -216,14 +217,22 @@ def scan_path(root: str | Path, use_ignore: bool = True) -> list[Finding]:
         and not _is_ignored(p.relative_to(root).as_posix(), patterns)
     ]
     findings: list[Finding] = []
-    for p in files:
+    total = len(files)
+    if progress:
+        progress(0, total, "準備掃描")
+    for i, p in enumerate(files, 1):
         try:
             source = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
-            continue
-        if p.suffix.lower() == ".py":
-            findings += scan_python_source(source, str(p))
-        else:
-            findings += scan_js_source(source, str(p))
-        findings += scan_secrets(source, str(p))
+            source = None
+        if source is not None:
+            if p.suffix.lower() == ".py":
+                findings += scan_python_source(source, str(p))
+            else:
+                findings += scan_js_source(source, str(p))
+            findings += scan_secrets(source, str(p))
+        if progress:
+            progress(i, total, p.name)
+    if progress:
+        progress(total, total, "完成")
     return findings
